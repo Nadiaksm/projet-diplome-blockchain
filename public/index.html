@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Système d'enregistrement des diplômes</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 30px;
+      background: #f5f5f5;
+    }
+
+    h1, h2 {
+      color: #333;
+    }
+
+    form, .zone-resultat, .zone-recherche {
+      background: white;
+      padding: 20px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      box-shadow: 0 0 8px rgba(0,0,0,0.1);
+    }
+
+    input, button {
+      display: block;
+      width: 100%;
+      margin-top: 10px;
+      margin-bottom: 10px;
+      padding: 10px;
+      font-size: 16px;
+      box-sizing: border-box;
+    }
+
+    button {
+      background: #007bff;
+      color: white;
+      border: none;
+      cursor: pointer;
+      border-radius: 6px;
+    }
+
+    button:hover {
+      background: #0056b3;
+    }
+
+    #btnPdf {
+      background: #28a745;
+    }
+
+    #btnPdf:hover {
+      background: #1e7e34;
+    }
+
+    #btnPdf:disabled {
+      background: #999;
+      cursor: not-allowed;
+    }
+
+    .resultat {
+      background: #eef;
+      padding: 10px;
+      border-radius: 8px;
+      margin-top: 10px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Système d'enregistrement des diplômes</h1>
+
+  <form id="formAjout">
+    <h2>Ajouter un diplôme</h2>
+
+    <input type="text" id="cni" placeholder="CNI" required />
+    <input type="text" id="cne" placeholder="CNE" required />
+    <input type="date" id="dateNaissance" required />
+    <input type="text" id="nom" placeholder="Nom" required />
+    <input type="text" id="prenom" placeholder="Prénom" required />
+    <input type="text" id="filiere" placeholder="Filière" required />
+    <input type="text" id="mention" placeholder="Mention" required />
+
+    <button type="submit">Ajouter le diplôme</button>
+  </form>
+
+  <div class="zone-resultat">
+    <h2>Résultat ajout</h2>
+    <div id="resultatAjout" class="resultat"></div>
+    <button id="btnPdf" type="button" disabled>Télécharger en PDF</button>
+  </div>
+
+  <div class="zone-recherche">
+    <h2>Consulter un diplôme</h2>
+    <input type="text" id="adresseRecherche" placeholder="Adresse de l'étudiant" />
+    <button id="btnRecherche" type="button">Rechercher</button>
+    <div id="resultatRecherche" class="resultat"></div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <script>
+    const formAjout = document.getElementById("formAjout");
+    const resultatAjout = document.getElementById("resultatAjout");
+    const resultatRecherche = document.getElementById("resultatRecherche");
+    const btnPdf = document.getElementById("btnPdf");
+    const btnRecherche = document.getElementById("btnRecherche");
+
+    let dernierDiplomeAjoute = null;
+
+    formAjout.addEventListener("submit", async function (e) {
+      e.preventDefault();
+
+      const data = {
+        cni: document.getElementById("cni").value,
+        cne: document.getElementById("cne").value,
+        dateNaissance: document.getElementById("dateNaissance").value,
+        nom: document.getElementById("nom").value,
+        prenom: document.getElementById("prenom").value,
+        filiere: document.getElementById("filiere").value,
+        mention: document.getElementById("mention").value
+      };
+
+      try {
+        const response = await fetch("/ajouter-diplome", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(data)
+        });
+
+        const resultat = await response.json();
+
+        if (resultat.succes) {
+          dernierDiplomeAjoute = {
+            cni: data.cni,
+            cne: data.cne,
+            dateNaissance: data.dateNaissance,
+            nom: resultat.nom,
+            prenom: resultat.prenom,
+            filiere: data.filiere,
+            mention: data.mention,
+            adresseEtudiant: resultat.adresseEtudiant,
+            hashDiplome: resultat.hashDiplome
+          };
+
+          resultatAjout.textContent =
+            "Diplôme ajouté avec succès\n\n" +
+            "Nom : " + resultat.nom + "\n" +
+            "Prénom : " + resultat.prenom + "\n" +
+            "Adresse générée : " + resultat.adresseEtudiant + "\n" +
+            "Hash généré : " + resultat.hashDiplome;
+
+          btnPdf.disabled = false;
+        } else {
+          resultatAjout.textContent = "Erreur : " + resultat.message;
+          btnPdf.disabled = true;
+          dernierDiplomeAjoute = null;
+        }
+      } catch (error) {
+        resultatAjout.textContent = "Erreur : " + error.message;
+        btnPdf.disabled = true;
+        dernierDiplomeAjoute = null;
+      }
+    });
+
+    btnRecherche.addEventListener("click", async function () {
+      const adresse = document.getElementById("adresseRecherche").value.trim();
+
+      if (!adresse) {
+        resultatRecherche.textContent = "Veuillez saisir une adresse.";
+        return;
+      }
+
+      try {
+        const response = await fetch("/consulter-diplome/" + adresse);
+        const resultat = await response.json();
+
+        if (resultat.succes) {
+          resultatRecherche.textContent =
+            "CNI : " + resultat.cni + "\n" +
+            "CNE : " + resultat.cne + "\n" +
+            "Date de naissance : " + resultat.dateNaissance + "\n" +
+            "Nom : " + resultat.nom + "\n" +
+            "Prénom : " + resultat.prenom + "\n" +
+            "Filière : " + resultat.filiere + "\n" +
+            "Mention : " + resultat.mention + "\n" +
+            "Hash : " + resultat.hashDiplome;
+        } else {
+          resultatRecherche.textContent = "Erreur : " + resultat.message;
+        }
+      } catch (error) {
+        resultatRecherche.textContent = "Erreur : " + error.message;
+      }
+    });
+
+    btnPdf.addEventListener("click", function () {
+      if (!dernierDiplomeAjoute) {
+        alert("Aucun diplôme à enregistrer en PDF.");
+        return;
+      }
+
+      if (!window.jspdf) {
+        alert("La bibliothèque jsPDF n'est pas chargée.");
+        return;
+      }
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF();
+
+      const d = dernierDiplomeAjoute;
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(16);
+      doc.text("Certificat d'enregistrement du diplôme", 20, 20);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(12);
+
+      let y = 40;
+      doc.text("Nom : " + d.nom, 20, y); y += 10;
+      doc.text("Prénom : " + d.prenom, 20, y); y += 10;
+      doc.text("CNI : " + d.cni, 20, y); y += 10;
+      doc.text("CNE : " + d.cne, 20, y); y += 10;
+      doc.text("Date de naissance : " + d.dateNaissance, 20, y); y += 10;
+      doc.text("Filière : " + d.filiere, 20, y); y += 10;
+      doc.text("Mention : " + d.mention, 20, y); y += 10;
+
+      doc.text("Adresse générée :", 20, y); y += 8;
+      const adresseLines = doc.splitTextToSize(d.adresseEtudiant, 170);
+      doc.text(adresseLines, 20, y);
+      y += adresseLines.length * 8 + 4;
+
+      doc.text("Hash du diplôme :", 20, y); y += 8;
+      const hashLines = doc.splitTextToSize(d.hashDiplome, 170);
+      doc.text(hashLines, 20, y);
+
+      const nomFichier = `${d.nom}_${d.prenom}.pdf`;
+      doc.save(nomFichier);
+    });
+  </script>
+
+</body>
+</html>
