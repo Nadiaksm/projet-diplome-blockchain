@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Admin</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>Espace Administrateur</h1>
+
+    <div class="top-links">
+      <a href="/">Aller à la consultation publique</a>
+      <button id="btnLogout" class="small-btn danger">Déconnexion</button>
+    </div>
+
+    <div id="alerte"></div>
+
+    <div class="card">
+      <h2>Ajouter un diplôme</h2>
+
+      <input id="cni" placeholder="CNI" />
+      <input id="cne" placeholder="CNE" />
+      <input id="dateNaissance" type="date" />
+      <input id="nom" placeholder="Nom" />
+      <input id="prenom" placeholder="Prénom" />
+      <input id="filiere" placeholder="Filière" />
+      <input id="mention" placeholder="Mention" />
+      <input id="sessionUniversitaire" placeholder="Session universitaire" />
+      <input id="universite" placeholder="Université" />
+
+      <button id="btnAjouter">Ajouter le diplôme</button>
+
+      <div id="resultatAjout" class="resultat"></div>
+      <button id="btnPdf" style="display:none;">Télécharger le diplôme PDF</button>
+    </div>
+
+    <div class="card">
+      <h2>Consulter un diplôme</h2>
+      <input type="text" id="adresseRecherche" placeholder="Adresse de l'étudiant" />
+      <button id="btnRecherche">Rechercher</button>
+      <div id="resultatRecherche" class="resultat"></div>
+    </div>
+  </div>
+
+  <script>
+    const alerte = document.getElementById("alerte");
+
+    function afficherAlerte(message, type) {
+      alerte.className = type === "erreur" ? "alerte erreur" : "alerte succes";
+      alerte.textContent = message;
+      setTimeout(() => {
+        alerte.textContent = "";
+        alerte.className = "";
+      }, 3000);
+    }
+
+    async function verifierSession() {
+      const response = await fetch("/admin/session");
+      const resultat = await response.json();
+
+      if (!resultat.connecte) {
+        window.location.href = "/admin-login";
+      }
+    }
+
+    verifierSession();
+
+    document.getElementById("btnAjouter").addEventListener("click", async () => {
+      const data = {
+        cni: document.getElementById("cni").value.trim(),
+        cne: document.getElementById("cne").value.trim(),
+        dateNaissance: document.getElementById("dateNaissance").value.trim(),
+        nom: document.getElementById("nom").value.trim(),
+        prenom: document.getElementById("prenom").value.trim(),
+        filiere: document.getElementById("filiere").value.trim(),
+        mention: document.getElementById("mention").value.trim(),
+        sessionUniversitaire: document.getElementById("sessionUniversitaire").value.trim(),
+        universite: document.getElementById("universite").value.trim()
+      };
+      
+      for (const cle in data) {
+        if (!data[cle]) {
+          afficherAlerte("Tous les champs sont obligatoires.", "erreur");
+          return;
+        }
+      }
+
+      const response = await fetch("/ajouter-diplome", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(data)
+      });
+
+      const resultat = await response.json();
+
+      if (!resultat.succes) {
+        afficherAlerte(resultat.message, "erreur");
+        return;
+      }
+
+      afficherAlerte("Diplôme ajouté avec succès.", "succes");
+
+      document.getElementById("resultatAjout").textContent =
+        "Nom : " + resultat.nom + "\n" +
+        "Prénom : " + resultat.prenom + "\n" +
+        "Adresse générée : " + resultat.adresseEtudiant + "\n" +
+        "Hash généré : " + resultat.hashDiplome;
+        window.diplomeData = resultat;
+        document.getElementById("btnPdf").style.display = "block";
+
+    });
+
+    document.getElementById("btnRecherche").addEventListener("click", async () => {
+      const adresse = document.getElementById("adresseRecherche").value.trim();
+
+      if (!adresse) {
+        afficherAlerte("Veuillez saisir une adresse.", "erreur");
+        return;
+      }
+
+      const response = await fetch("/consulter-diplome/" + adresse);
+      const resultat = await response.json();
+
+      if (!resultat.succes) {
+        afficherAlerte(resultat.message, "erreur");
+        return;
+      }
+
+      document.getElementById("resultatRecherche").textContent =
+        "CNI : " + resultat.cni + "\n" +
+        "CNE : " + resultat.cne + "\n" +
+        "Date de naissance : " + resultat.dateNaissance + "\n" +
+        "Nom : " + resultat.nom + "\n" +
+        "Prénom : " + resultat.prenom + "\n" +
+        "Filière : " + resultat.filiere + "\n" +
+        "Mention : " + resultat.mention + "\n" +
+        "Session universitaire : " + resultat.sessionUniversitaire + "\n" +
+        "Université : " + resultat.universite + "\n" +
+        "Hash : " + resultat.hashDiplome;
+    });
+
+    document.getElementById("btnLogout").addEventListener("click", async () => {
+      await fetch("/admin/logout", {
+        method: "POST"
+      });
+
+      window.location.href = "/admin-login";
+    });
+    document.getElementById("btnPdf").addEventListener("click", () => {
+
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF();
+
+  const d = window.diplomeData;
+
+  pdf.setFontSize(18);
+  pdf.text("Information du Diplôme", 70, 20);
+
+  pdf.setFontSize(12);
+
+  pdf.text("Nom : " + d.nom, 20, 50);
+  pdf.text("Prénom : " + d.prenom, 20, 60);
+  pdf.text("CNI : " + d.cni, 20, 70);
+  pdf.text("CNE : " + d.cne, 20, 80);
+  pdf.text("Date naissance : " + d.dateNaissance, 20, 90);
+  pdf.text("Filière : " + d.filiere, 20, 100);
+  pdf.text("Mention : " + d.mention, 20, 110);
+  pdf.text("Session universitaire : " + d.sessionUniversitaire, 20, 120);
+  pdf.text("Université : " + d.universite, 20, 130);
+
+  pdf.text("Adresse blockchain : " + d.adresseEtudiant, 20, 150);
+  pdf.text("Hash : " + d.hashDiplome, 20, 160);
+
+  pdf.save("Diplome_" + d.nom + "_" + d.prenom + ".pdf");
+
+});
+
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+</body>
+</html>

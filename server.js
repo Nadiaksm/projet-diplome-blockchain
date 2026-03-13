@@ -1,100 +1,184 @@
 const express = require("express");
 const cors = require("cors");
+const session = require("express-session");
 const { Web3 } = require("web3");
 const path = require("path");
 
 const app = express();
+
 app.use(cors());
 app.use(express.json());
-app.use(express.static("public"));
+app.use(express.urlencoded({ extended: true }));
+
+app.use(
+  session({
+    secret: "secret_admin_diplome",
+    resave: false,
+    saveUninitialized: false,
+    cookie: { secure: false }
+  })
+);
+
+app.use(express.static(path.join(__dirname, "public")));
 
 const web3 = new Web3("http://127.0.0.1:7545");
 
-// ABI du contrat depuis Truffle
 const contractJson = require("./build/contracts/AjoutDiplome.json");
 
-// adresse du contrat déployé
-const contractAddress = "0x92B9393795c50b08cF065e69281661914bfd9D1F";
+//  Remplace par la DERNIÈRE adresse affichée après truffle migrate --reset
+const contractAddress = "0x319dBe54333c8173c28d39e6a1f58E392e22F655";
 
-// création instance contrat
 const contrat = new web3.eth.Contract(contractJson.abi, contractAddress);
 
-// route pour ajouter un diplôme
-app.post("/ajouter-diplome", async (req, res) => {
+const ADMIN_USERNAME = "admin";
+const ADMIN_PASSWORD = "admin123";
+
+function verifierAdmin(req, res, next) {
+  if (req.session && req.session.adminConnecte) {
+    return next();
+  }
+
+  return res.status(401).json({
+    succes: false,
+    message: "Accès refusé. Admin non connecté."
+  });
+}
+
+// Connexion admin
+app.post("/admin/login", (req, res) => {
+  const { username, password } = req.body;
+
+  if (username === ADMIN_USERNAME && password === ADMIN_PASSWORD) {
+    req.session.adminConnecte = true;
+    return res.json({
+      succes: true,
+      message: "Connexion admin réussie."
+    });
+  }
+
+  return res.status(401).json({
+    succes: false,
+    message: "Identifiant ou mot de passe incorrect."
+  });
+});
+
+// Déconnexion admin
+app.post("/admin/logout", (req, res) => {
+  req.session.destroy(() => {
+    res.json({
+      succes: true,
+      message: "Déconnexion réussie."
+    });
+  });
+});
+
+// Vérifier session admin
+app.get("/admin/session", (req, res) => {
+  if (req.session && req.session.adminConnecte) {
+    return res.json({
+      succes: true,
+      connecte: true
+    });
+  }
+
+  return res.json({
+    succes: true,
+    connecte: false
+  });
+});
+
+// Ajouter diplôme : admin seul
+app.post("/ajouter-diplome", verifierAdmin, async (req, res) => {
   try {
-    const { cni, cne, dateNaissance, nom, prenom, filiere, mention } = req.body;
+    const {
+      cni,
+      cne,
+      dateNaissance,
+      nom,
+      prenom,
+      filiere,
+      mention,
+      sessionUniversitaire,
+      universite
+    } = req.body;
+
+    if (
+      !cni || !cne || !dateNaissance || !nom || !prenom ||
+      !filiere || !mention || !sessionUniversitaire || !universite
+    ) {
+      return res.status(400).json({
+        succes: false,
+        message: "Tous les champs sont obligatoires."
+      });
+    }
 
     const comptes = await web3.eth.getAccounts();
     const admin = comptes[0];
 
     const resultat = await contrat.methods
-      .ajouterDiplome(cni, cne, dateNaissance, nom, prenom, filiere, mention)
+      .ajouterDiplome(
+        cni,
+        cne,
+        dateNaissance,
+        nom,
+        prenom,
+        filiere,
+        mention,
+        sessionUniversitaire,
+        universite
+      )
       .send({
         from: admin,
         gas: 3000000
       });
 
-    console.log("Résultat brut :", resultat);
-
     let adresseEtudiant = null;
     let hashDiplome = null;
-    let nomEvent = nom;
-    let prenomEvent = prenom;
 
     if (resultat.events && resultat.events.DiplomeAjoute) {
-      adresseEtudiant = resultat.events.DiplomeAjoute.returnValues.adresseEtudiant;
-      hashDiplome = resultat.events.DiplomeAjoute.returnValues.hashDiplome;
-      nomEvent = resultat.events.DiplomeAjoute.returnValues.nom;
-      prenomEvent = resultat.events.DiplomeAjoute.returnValues.prenom;
-    } else if (resultat.logs && resultat.logs.length > 0) {
-      const logDiplome = resultat.logs.find(
-        (log) => log.event === "DiplomeAjoute"
-      );
-
-      if (logDiplome) {
-        adresseEtudiant =
-          logDiplome.args?.adresseEtudiant || logDiplome.returnValues?.adresseEtudiant;
-        hashDiplome =
-          logDiplome.args?.hashDiplome || logDiplome.returnValues?.hashDiplome;
-        nomEvent =
-          logDiplome.args?.nom || logDiplome.returnValues?.nom || nom;
-        prenomEvent =
-          logDiplome.args?.prenom || logDiplome.returnValues?.prenom || prenom;
-      }
+      adresseEtudiant =
+        resultat.events.DiplomeAjoute.returnValues.adresseEtudiant;
+      hashDiplome =
+        resultat.events.DiplomeAjoute.returnValues.hashDiplome;
     }
 
-    if (!adresseEtudiant || !hashDiplome) {
-      return res.status(500).json({
-        succes: false,
-        message: "Transaction réussie, mais événement DiplomeAjoute introuvable."
-      });
-    }
-
-    res.json({
+    return res.json({
       succes: true,
-      message: "Diplôme ajouté avec succès",
+      message: "Diplôme ajouté avec succès.",
+      nom,
+      prenom,
+      cni,
+      cne,
+      dateNaissance,
+      filiere,
+      mention,
+      sessionUniversitaire,
+      universite,
       adresseEtudiant,
-      hashDiplome,
-      nom: nomEvent,
-      prenom: prenomEvent
+      hashDiplome
     });
   } catch (erreur) {
-    console.error("Erreur ajout diplôme :", erreur);
-    res.status(500).json({
+    return res.status(500).json({
       succes: false,
       message: erreur.message
     });
   }
 });
 
-// route pour consulter un diplôme
+// Consulter diplôme : public
 app.get("/consulter-diplome/:adresse", async (req, res) => {
   try {
     const adresse = req.params.adresse;
-
     const diplome = await contrat.methods.consulterDiplome(adresse).call();
 
-    res.json({
+    if (!diplome[10]) {
+      return res.status(404).json({
+        succes: false,
+        message: "Aucun diplôme trouvé pour cette adresse."
+      });
+    }
+
+    return res.json({
       succes: true,
       cni: diplome[0],
       cne: diplome[1],
@@ -103,17 +187,30 @@ app.get("/consulter-diplome/:adresse", async (req, res) => {
       prenom: diplome[4],
       filiere: diplome[5],
       mention: diplome[6],
-      hashDiplome: diplome[7]
+      sessionUniversitaire: diplome[7],
+      universite: diplome[8],
+      hashDiplome: diplome[9]
     });
   } catch (erreur) {
-    res.status(500).json({
+    return res.status(500).json({
       succes: false,
       message: erreur.message
     });
   }
 });
 
-const PORT = 3000;
-app.listen(PORT, () => {
-  console.log(`Serveur lancé sur http://localhost:${PORT}`);
+// Pages
+app.get("/", (req, res) => {
+  res.redirect("/index.html");
+});
+
+app.get("/admin-login", (req, res) => {
+  res.redirect("/admin-login.html");
+});
+
+app.get("/admin-dashboard", (req, res) => {
+  res.redirect("/admin.html");
+});
+app.listen(3000, () => {
+  console.log("Serveur lancé sur http://localhost:3000");
 });

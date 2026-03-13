@@ -14,13 +14,16 @@ contract AjoutDiplome {
         string prenom;
         string filiere;
         string mention;
+        string session;
+        string universite;
         bytes32 hashDiplome;
         address adresseEtudiant;
+        bool existe;
     }
 
     mapping(address => Diplome) public diplomes;
+    mapping(bytes32 => bool) public hashExiste;
 
-    // IMPORTANT : déclaration de l'événement
     event DiplomeAjoute(
         address adresseEtudiant,
         bytes32 hashDiplome,
@@ -32,6 +35,11 @@ contract AjoutDiplome {
         admin = msg.sender;
     }
 
+    modifier seulementAdmin() {
+        require(msg.sender == admin, "Seul l'admin peut ajouter un diplome");
+        _;
+    }
+
     function ajouterDiplome(
         string memory _cni,
         string memory _cne,
@@ -39,12 +47,20 @@ contract AjoutDiplome {
         string memory _nom,
         string memory _prenom,
         string memory _filiere,
-        string memory _mention
-    ) public {
+        string memory _mention,
+        string memory _session,
+        string memory _universite
+    ) public seulementAdmin {
 
-        address adresseEtudiant = address(uint160(uint(
-            keccak256(abi.encodePacked(_cni, block.timestamp, compteur))
-        )));
+        require(bytes(_cni).length > 0, "Le champ CNI est vide");
+        require(bytes(_cne).length > 0, "Le champ CNE est vide");
+        require(bytes(_dateNaissance).length > 0, "Le champ date de naissance est vide");
+        require(bytes(_nom).length > 0, "Le champ nom est vide");
+        require(bytes(_prenom).length > 0, "Le champ prenom est vide");
+        require(bytes(_filiere).length > 0, "Le champ filiere est vide");
+        require(bytes(_mention).length > 0, "Le champ mention est vide");
+        require(bytes(_session).length > 0, "Le champ session est vide");
+        require(bytes(_universite).length > 0, "Le champ universite est vide");
 
         bytes32 hashDiplome = keccak256(
             abi.encodePacked(
@@ -54,7 +70,21 @@ contract AjoutDiplome {
                 _nom,
                 _prenom,
                 _filiere,
-                _mention
+                _mention,
+                _session,
+                _universite
+            )
+        );
+
+        require(!hashExiste[hashDiplome], "Ce diplome existe deja");
+
+        address adresseEtudiant = address(
+            uint160(
+                uint(
+                    keccak256(
+                        abi.encodePacked(_cni, _cne, block.timestamp, compteur)
+                    )
+                )
             )
         );
 
@@ -66,11 +96,15 @@ contract AjoutDiplome {
             _prenom,
             _filiere,
             _mention,
+            _session,
+            _universite,
             hashDiplome,
-            adresseEtudiant
+            adresseEtudiant,
+            true
         );
 
-        // émission de l'événement
+        hashExiste[hashDiplome] = true;
+
         emit DiplomeAjoute(adresseEtudiant, hashDiplome, _nom, _prenom);
 
         compteur++;
@@ -87,7 +121,10 @@ contract AjoutDiplome {
             string memory,
             string memory,
             string memory,
-            bytes32
+            string memory,
+            string memory,
+            bytes32,
+            bool
         )
     {
         Diplome memory d = diplomes[_adresse];
@@ -100,7 +137,14 @@ contract AjoutDiplome {
             d.prenom,
             d.filiere,
             d.mention,
-            d.hashDiplome
+            d.session,
+            d.universite,
+            d.hashDiplome,
+            d.existe
         );
+    }
+
+    function estAdmin(address _adresse) public view returns (bool) {
+        return _adresse == admin;
     }
 }

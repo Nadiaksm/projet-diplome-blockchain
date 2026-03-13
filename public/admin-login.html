@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Connexion Admin</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>Connexion Administrateur</h1>
+
+    <div class="top-links">
+      <a href="/">Retour à la consultation publique</a>
+    </div>
+
+    <div id="alerte"></div>
+
+    <div class="card">
+      <input type="text" id="username" placeholder="Nom d'utilisateur" />
+      <input type="password" id="password" placeholder="Mot de passe" />
+      <button id="btnLogin">Se connecter</button>
+    </div>
+  </div>
+
+  <script>
+    const alerte = document.getElementById("alerte");
+
+    function afficherAlerte(message, type) {
+      alerte.className = type === "erreur" ? "alerte erreur" : "alerte succes";
+      alerte.textContent = message;
+      setTimeout(() => {
+        alerte.textContent = "";
+        alerte.className = "";
+      }, 3000);
+    }
+
+    document.getElementById("btnLogin").addEventListener("click", async () => {
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value.trim();
+
+      if (!username || !password) {
+        afficherAlerte("Veuillez remplir tous les champs.", "erreur");
+        return;
+      }
+
+      const response = await fetch("/admin/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ username, password })
+      });
+
+      const resultat = await response.json();
+
+      if (!resultat.succes) {
+        afficherAlerte(resultat.message, "erreur");
+        return;
+      }
+
+      afficherAlerte("Connexion réussie.", "succes");
+
+      setTimeout(() => {
+        window.location.href = "/admin-dashboard";
+      }, 1000);
+    });
+  </script>
+</body>
+</html>
